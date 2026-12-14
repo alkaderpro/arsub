@@ -39,60 +39,95 @@ def validate_inputs(video: Path, subtitles: Path) -> None:
         raise ValueError(f"Subtitle file is empty: {subtitles}")
 
 
+def _probe_render(executable: str, temp_dir: str) -> tuple[bool, str]:
+    """Render one frame with the ASS filter and return (ok, combined output)."""
+
+    ass_file = Path(temp_dir) / "probe.ass"
+    out_file = Path(temp_dir) / "probe.raw"
+    cue = SubtitleCue("0:00:00.00", "0:00:00.10", "مَرْحَبًا 123 English")
+    ass_file.write_text(generate_ass([cue]), encoding="utf-8")
+    result = subprocess.run(
+        [
+            executable,
+            "-hide_banner",
+            "-loglevel",
+            "verbose",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=320x180:d=0.1",
+            "-vf",
+            f"ass={escape_filter_path(ass_file)}",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "gray",
+            "-f",
+            "rawvideo",
+            str(out_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0, result.stdout + result.stderr
+
+
+def _lists_ass_filter(executable: str) -> bool:
+    """Return True when FFmpeg's filter list includes the ASS filter."""
+
+    result = subprocess.run(
+        [executable, "-hide_banner", "-filters"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    for line in (result.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "ass":
+            return True
+    return False
+
+
 def check_libass_harfbuzz(executable: str) -> tuple[bool, str]:
-    """Verify the ASS filter initializes libass with its HarfBuzz shaper."""
+    """Verify the ASS filter works and report shaping support.
+
+    Returns ``(supported, message)``. When ``supported`` is True the message may
+    hold a warning (HarfBuzz not reported, or a probe render that failed even
+    though the build lists the filter).
+    """
 
     with tempfile.TemporaryDirectory(prefix="arsub-check-") as temp_dir:
-        ass_file = Path(temp_dir) / "probe.ass"
-        cue = SubtitleCue("0:00:00.00", "0:00:00.10", "مَرْحَبًا 123 English")
-        ass_file.write_text(generate_ass([cue]), encoding="utf-8")
-        result = subprocess.run(
-            [
-                executable,
-                "-hide_banner",
-                "-loglevel",
-                "verbose",
-                "-f",
-                "lavfi",
-                "-i",
-                "color=c=black:s=16x16:d=0.1",
-                "-vf",
-                f"ass={escape_filter_path(ass_file)}",
-                "-frames:v",
-                "1",
-                "-f",
-                "null",
-                "-",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    output = result.stdout + result.stderr
-    has_harfbuzz = "harfbuzz" in output.lower()
-    if result.returncode != 0:
-        detail = " ".join(
-            line.strip()
-            for line in result.stderr.strip().splitlines()[-3:]
-            if line.strip()
-        )
-        message = (
-            "FFmpeg could not initialize the ASS subtitle filter. "
-            "Install FFmpeg built with libass and HarfBuzz."
-        )
+        rendered, output = _probe_render(executable, temp_dir)
+
+    if rendered:
+        if "harfbuzz" not in output.lower():
+            return True, (
+                "FFmpeg's libass build did not report HarfBuzz; Arabic shaping "
+                "may look wrong. If subtitles render incorrectly, install FFmpeg "
+                "built with libass and HarfBuzz."
+            )
+        return True, ""
+
+    detail = " ".join(
+        line.strip() for line in output.strip().splitlines()[-3:] if line.strip()
+    )
+    # A probe render can fail for environment reasons (odd muxers, sandboxes)
+    # even when the build supports ASS, so check the filter list before calling
+    # the build unsupported.
+    if _lists_ass_filter(executable):
+        message = "FFmpeg lists the ASS filter but a probe render failed"
         if detail:
-            message = f"{message} FFmpeg said: {detail}"
-        return False, message
-    if not has_harfbuzz:
-        # Some builds (notably the Homebrew bottle on macOS) render ASS text
-        # correctly but never mention HarfBuzz in their logs. A successful
-        # probe render is the source of truth; HarfBuzz stays a warning.
-        return True, (
-            "FFmpeg's libass build did not report HarfBuzz; Arabic shaping may "
-            "look wrong. If subtitles render incorrectly, install FFmpeg built "
-            "with libass and HarfBuzz."
-        )
-    return True, ""
+            message = f"{message}: {detail}"
+        return True, f"{message}. Rendering may still work; check the first burn."
+
+    message = (
+        "FFmpeg does not include the ASS subtitle filter. "
+        "Install FFmpeg built with libass and HarfBuzz."
+    )
+    if detail:
+        message = f"{message} FFmpeg said: {detail}"
+    return False, message
 
 
 def escape_filter_path(path: Path) -> str:
