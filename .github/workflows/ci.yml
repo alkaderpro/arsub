@@ -26,7 +26,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        run: |
+          brew install ffmpeg
+          # The runner image ships an FFmpeg without libass earlier on PATH,
+          # so put the Homebrew build first and prove the ASS filter is there.
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+      - name: Verify FFmpeg has libass (macOS)
+        if: runner.os == 'macOS'
+        run: ffmpeg -hide_banner -filters | grep -w ass
       - name: Install project
         run: python -m pip install -e ".[dev]"
       - name: Lint
