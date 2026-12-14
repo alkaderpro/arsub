@@ -69,17 +69,22 @@ def check_libass_harfbuzz(executable: str) -> tuple[bool, str]:
             check=False,
         )
     output = result.stdout + result.stderr
-    has_ass = "libass" in output.lower()
     has_harfbuzz = "harfbuzz" in output.lower()
-    if result.returncode == 0 and has_ass and has_harfbuzz:
-        return True, ""
     if result.returncode != 0:
-        reason = "FFmpeg could not initialize the ASS subtitle filter."
-    elif not has_ass:
-        reason = "FFmpeg does not report a working libass subtitle filter."
-    else:
-        reason = "FFmpeg's libass build does not report HarfBuzz support."
-    return False, (f"{reason} Install FFmpeg built with libass and HarfBuzz.")
+        return False, (
+            "FFmpeg could not initialize the ASS subtitle filter. "
+            "Install FFmpeg built with libass and HarfBuzz."
+        )
+    if not has_harfbuzz:
+        # Some builds (notably the Homebrew bottle on macOS) render ASS text
+        # correctly but never mention HarfBuzz in their logs. A successful
+        # probe render is the source of truth; HarfBuzz stays a warning.
+        return True, (
+            "FFmpeg's libass build did not report HarfBuzz; Arabic shaping may "
+            "look wrong. If subtitles render incorrectly, install FFmpeg built "
+            "with libass and HarfBuzz."
+        )
+    return True, ""
 
 
 def escape_filter_path(path: Path) -> str:

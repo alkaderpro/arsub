@@ -79,6 +79,8 @@ def run_burn(args: argparse.Namespace) -> int:
     supported, message = check_libass_harfbuzz(executable)
     if not supported:
         raise FFmpegError(message)
+    if message:
+        print(f"Warning: {message}", file=sys.stderr)
 
     font, warning = resolve_font(args.font)
     if warning:

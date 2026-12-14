@@ -46,7 +46,7 @@ def test_check_libass_harfbuzz_requires_harfbuzz_log(monkeypatch) -> None:
     assert not error
 
 
-def test_check_libass_harfbuzz_reports_missing_harfbuzz(monkeypatch) -> None:
+def test_check_libass_harfbuzz_warns_when_build_hides_harfbuzz(monkeypatch) -> None:
     def fake_run(command, **kwargs):
         return CompletedProcess(
             command, 0, stdout="", stderr="libass Shaper: FriBidi only"
@@ -54,7 +54,19 @@ def test_check_libass_harfbuzz_reports_missing_harfbuzz(monkeypatch) -> None:
 
     monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
 
+    supported, warning = check_libass_harfbuzz("ffmpeg")
+
+    assert supported
+    assert "HarfBuzz" in warning
+
+
+def test_check_libass_harfbuzz_fails_when_probe_render_fails(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        return CompletedProcess(command, 1, stdout="", stderr="No such filter: ass")
+
+    monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
+
     supported, error = check_libass_harfbuzz("ffmpeg")
 
     assert not supported
-    assert "HarfBuzz" in error
+    assert "ASS" in error

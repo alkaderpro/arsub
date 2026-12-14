@@ -6,6 +6,8 @@
 right-to-left subtitles burned into video. It converts SRT to ASS and renders
 with FFmpeg/libass, preserving diacritics and mixed Arabic, English, and digits.
 
+![Arabic RTL subtitles burned into a video with arsub](docs/assets/arsub-demo.png)
+
 ## Install
 
 ```bash

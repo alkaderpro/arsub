@@ -9,7 +9,7 @@ description = "Arabic RTL subtitle burning for video using FFmpeg"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "arsub contributors" }]
+authors = [{ name = "Abdullah Ahmed Abdelshafy" }]
 dependencies = []
 
 [project.optional-dependencies]
