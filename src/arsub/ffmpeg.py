@@ -71,10 +71,18 @@ def check_libass_harfbuzz(executable: str) -> tuple[bool, str]:
     output = result.stdout + result.stderr
     has_harfbuzz = "harfbuzz" in output.lower()
     if result.returncode != 0:
-        return False, (
+        detail = " ".join(
+            line.strip()
+            for line in result.stderr.strip().splitlines()[-3:]
+            if line.strip()
+        )
+        message = (
             "FFmpeg could not initialize the ASS subtitle filter. "
             "Install FFmpeg built with libass and HarfBuzz."
         )
+        if detail:
+            message = f"{message} FFmpeg said: {detail}"
+        return False, message
     if not has_harfbuzz:
         # Some builds (notably the Homebrew bottle on macOS) render ASS text
         # correctly but never mention HarfBuzz in their logs. A successful
